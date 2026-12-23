@@ -1,0 +1,69 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;font-family:sans-serif;background:#fff;color:#073b4c}
+header{background:#7fdbe8;padding:16px;display:flex;justify-content:space-between;align-items:center;font-size:24px;font-weight:bold}
+section{padding:14px 16px;border-bottom:6px solid #e3f7fa}
+button,input{font:inherit;font-size:16px;padding:9px;border:1px solid #7fdbe8;border-radius:8px;background:#fff;color:#073b4c}
+.big{display:flex;gap:12px}.big button{flex:1;padding:30px 0;font-size:21px;font-weight:bold;color:#fff;border:0}
+#bOff{background:#d62828}#bOn{background:#1b9e4b}.big button:disabled{opacity:.3}
+table{width:100%;border-collapse:collapse;margin-top:10px}td,th{padding:6px 2px;border-bottom:1px solid #cdeef3;text-align:right}td:first-child,th:first-child{text-align:left}
+label{display:inline-block;margin:4px 6px 4px 0}h3{margin:0 0 8px}
+</style>
+<header>Time mgr.<button id="lg"></button></header>
+<section><h3 id="st"></h3><div class="big"><button id="bOff">OFF WORK</button><button id="bOn">ON WORK</button></div></section>
+<section><h3 data-k="rep"></h3>
+<button data-k="today" data-r="0"></button> <button data-k="week" data-r="6"></button> <button data-k="month" data-r="29"></button>
+<p><label><span data-k="from"></span> <input type="date" id="f"></label><label><span data-k="to"></span> <input type="date" id="t"></label></p>
+<div id="out"></div></section>
+<section><h3 data-k="sch"></h3>
+<p><input type="time" class="s"> - <input type="time" class="s"></p><p><input type="time" class="s"> - <input type="time" class="s"></p>
+<div id="days"></div><p><button id="sv" data-k="save"></button></p></section>
+<script>
+const W={am:{rep:'ሪፖርት',today:'ዛሬ',week:'7 ቀን',month:'30 ቀን',from:'ከ',to:'እስከ',sch:'የስራ ሰዓት',save:'አስቀምጥ',on:'በስራ ላይ',off:'ከስራ ውጪ',day:'ቀን',norm:'መደበኛ',out:'ውጪ',work:'የተሰራ',tot:'ድምር',bad:'ሰዓቶቹን በቅደም ተከተል ያስገቡ',d:'እሑ,ሰኞ,ማክ,ረቡ,ሐሙ,ዓር,ቅዳ'},
+en:{rep:'Report',today:'Today',week:'7 days',month:'30 days',from:'From',to:'To',sch:'Work schedule',save:'Save',on:'On work',off:'Off work',day:'Date',norm:'Normal',out:'Off',work:'Worked',tot:'Total',bad:'Enter the times in order',d:'Sun,Mon,Tue,Wed,Thu,Fri,Sat'}};
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+let D,L;
+const load=()=>{D=JSON.parse(App.get());L=W[D.lang]};
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const hm=ms=>{const m=Math.round(ms/6e4);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
+function report(){
+  const s=D.sched.split(',').map(Number),now=Date.now();
+  let d=new Date($('#f').value+'T00:00'),end=new Date($('#t').value+'T00:00'),N=0,O=0,rows='';
+  for(;d<=end;d.setDate(d.getDate()+1)){
+    if(!D.days.includes(d.getDay()))continue;
+    let n=0,o=0;
+    for(const i of [0,2]){
+      const a=Math.max(new Date(d).setHours(0,s[i]),D.first),b=Math.min(new Date(d).setHours(0,s[i+1]),now);
+      if(b<=a)continue; n+=b-a;
+      for(const [x,y] of D.off)o+=Math.max(0,Math.min(b,y||now)-Math.max(a,x));
+    }
+    if(!n)continue; N+=n;O+=o;
+    rows+=`<tr><td>${iso(d)}<td>${hm(n)}<td>${hm(o)}<td>${hm(n-o)}`;
+  }
+  $('#out').innerHTML=`<table><tr><th>${L.day}<th>${L.norm}<th>${L.out}<th>${L.work}${rows}<tr><th>${L.tot}<th>${hm(N)}<th>${hm(O)}<th>${hm(N-O)}</table><h3>${N?Math.round((N-O)*100/N):0}%</h3>`;
+}
+function live(){
+  load();const l=D.off[D.off.length-1],off=!!l&&!l[1];
+  $('#st').textContent=off?L.off:L.on;$('#bOff').disabled=off;$('#bOn').disabled=!off;report();
+}
+function draw(){
+  load();$$('[data-k]').forEach(e=>e.textContent=L[e.dataset.k]);
+  $('#lg').textContent=D.lang=='am'?'English':'አማርኛ';
+  const s=D.sched.split(',');
+  $$('.s').forEach((e,i)=>e.value=String(Math.floor(s[i]/60)).padStart(2,'0')+':'+String(s[i]%60).padStart(2,'0'));
+  $('#days').innerHTML=L.d.split(',').map((n,i)=>`<label><input type="checkbox" value="${i}" ${D.days.includes(i)?'checked':''}>${n}</label>`).join('');
+  live();
+}
+function range(n){const a=new Date();$('#t').value=iso(a);a.setDate(a.getDate()-n);$('#f').value=iso(a)}
+$$('[data-r]').forEach(b=>b.onclick=()=>{range(+b.dataset.r);live()});
+$('#f').onchange=$('#t').onchange=live;
+$('#bOff').onclick=()=>{App.off(true);live()};
+$('#bOn').onclick=()=>{App.off(false);live()};
+$('#lg').onclick=()=>{App.save(D.sched,D.days,D.lang=='am'?'en':'am');draw()};
+$('#sv').onclick=()=>{
+  const v=$$('.s').map(e=>{const [h,m]=e.value.split(':');return h*60+ +m});
+  if(!(v[0]<v[1]&&v[1]<=v[2]&&v[2]<v[3]))return alert(L.bad);
+  App.save(v.join(),$$('#days input:checked').map(e=>e.value).join(''),D.lang);draw();
+};
+range(0);draw();setInterval(live,5000);
+</script>
